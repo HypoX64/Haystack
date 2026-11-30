@@ -70,7 +70,7 @@ def run(args,mode = 0):
     if mode == 0:
         cmd = args2cmd(args)
         # print(cmd)
-        os.system(cmd)
+        return os.system(cmd)
 
     elif mode == 1:
         '''
@@ -129,6 +129,19 @@ def get_video_infos(videopath):
     bit_rate = int(infos['format']['bit_rate'])//1024
 
     return fps,duration,height,width,bit_rate,codec_name
+
+
+def video_ok(videopath,expect_duration,tolerance=1.0):
+    '''check whether the video is a complete file: probe ok and duration matches the source'''
+    if not os.path.isfile(videopath) or os.path.getsize(videopath)==0:
+        return False
+    try:
+        fps,duration,height,width,bit_rate,codec_name = get_video_infos(videopath)
+    except Exception as e:
+        print('cannot probe video:',videopath)
+        return False
+    tolerance = max(tolerance,expect_duration*0.01)
+    return abs(expect_duration-duration)<tolerance
 
 
 parser=argparse.ArgumentParser()
@@ -253,6 +266,8 @@ def process_one_video(path,video_processed_infos):
         filename = filename+'.mp4'
     save_path = os.path.join(filepath,filename)  
     makedirs(os.path.split(save_path)[0])
+    # encode into a tmp file (.part is not treated as video), rename to save_path only when ffmpeg succeeds
+    tmp_path = save_path + '.part'
     
     ffmpeg = 'ffmpeg -y'
     if opt.q:
@@ -268,6 +283,7 @@ def process_one_video(path,video_processed_infos):
     if opt.more != '':
         args+=[opt.more]
     
+    scale_str = 'null'
     if (deal_list[path]['need_resize']):
         scale_str = 'scale=iw/2:ih/2:flags=bicubic'
     if (deal_list[path]['sr']!=1):
@@ -291,22 +307,38 @@ def process_one_video(path,video_processed_infos):
         args+=['-b:a','192k']
     if opt.r != '':
         args+=['-r',opt.r]
-    args+=['"'+save_path+'"']
+    args+=['-f','mp4','"'+tmp_path+'"']
     if not opt.q:
         print(args)
     run_flag = True
     if os.path.exists(save_path):
-        try:
-            fps,duration,height,width,bit_rate,codec_name = get_video_infos(path)
-        except:
-            duration = 0
-            print('failed to get infos:',path)
-            return
-        if abs(deal_list[path]['duration']-duration)<1 :
+        if video_ok(save_path,deal_list[path]['duration']):
             print('The video has been processed, skip...')
             run_flag = False
+        else:
+            print('Broken output found, remove and re-encode:',save_path)
+            try:
+                os.remove(save_path)
+            except OSError:
+                pass
     if run_flag:    
-        run(args)
+        ret = run(args)
+        if ret != 0 or not os.path.isfile(tmp_path) or os.path.getsize(tmp_path)==0:
+            print('ffmpeg failed (exit code {}), discard tmp file:'.format(ret),path)
+            if os.path.isfile(tmp_path):
+                try:
+                    os.remove(tmp_path)
+                except OSError:
+                    pass
+            return
+        if not video_ok(tmp_path,deal_list[path]['duration']):
+            print('output video is incomplete, discard:',tmp_path)
+            try:
+                os.remove(tmp_path)
+            except OSError:
+                pass
+            return
+        os.replace(tmp_path,save_path)
     processed_storage = round(os.path.getsize(save_path)/(1024*1024*1024),3) # gb
     time.sleep(1)
     
@@ -329,15 +361,18 @@ def process_one_video(path,video_processed_infos):
                     'size':str(width)+'x'+str(height),
                     'bit_rate':str(bit_rate)+'kbps',
                     'codec_name':codec_name,
-                    'storage':storage
+                    'storage':processed_storage
                 }
                 video_processed_infos['easy_processed'][os.path.join(os.path.split(path)[0],os.path.basename(new_path))]=1
                 
                 # move and del
                 args = ['rm -r ','"'+path+'"']
-                run(args)
+                if run(args) != 0:
+                    print('rm failed, keep the processed file in output dir:',new_path)
+                    return
                 args = ['mv','"'+new_path+'"','"'+os.path.split(path)[0]+'"']
-                run(args)
+                if run(args) != 0:
+                    print('mv failed, the processed file is still in output dir:',new_path)
             else:
                 args = ['rm -r ','"'+new_path+'"']
                 run(args)

@@ -1,0 +1,358 @@
+﻿<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>多媒体工具箱 · CVTool</title>
+<link rel="stylesheet" href="/static/style.css?v=11">
+</head>
+<body>
+
+<!-- ======================= 顶栏 ======================= -->
+<header class="topbar">
+  <div class="brand">
+    <div class="logo">CV</div>
+    <div>
+      <h1>多媒体工具箱</h1>
+      <p>批量处理图片与视频的本地工作台</p>
+    </div>
+  </div>
+  <nav class="topnav">
+    <button class="navlink active" data-view="home">工具</button>
+    <button class="navlink" data-view="indexer">照片人物归类</button>
+    <button class="navlink" data-view="settings">设置</button>
+  </nav>
+</header>
+
+<main class="wrap">
+
+  <!-- 后端连接状态条 -->
+  <div id="conn-bar" class="conn-bar searching">
+    <span class="conn-dot"></span>
+    <span class="conn-text">正在连接服务…</span>
+  </div>
+
+  <!-- ======================= 首页：工具卡片 ======================= -->
+  <section id="view-home" class="view active">
+    <div class="hero">
+      <h2>选择一个工具开始</h2>
+      <p>所有处理都在本机完成，照片不会离开你的电脑。</p>
+    </div>
+
+    <div class="cards">
+      <article class="card" data-open="indexer">
+        <div class="card-icon">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7">
+            <circle cx="9" cy="8" r="3.2"/><path d="M3 19c0-3.3 2.7-5.4 6-5.4s6 2.1 6 5.4"/>
+            <circle cx="17.5" cy="9.5" r="2.4"/><path d="M16 19c0-2.3 1.4-3.6 3-3.6 1.2 0 2 .5 2.6 1.3"/>
+          </svg>
+        </div>
+        <h3>照片人物自动归类</h3>
+        <p>扫描文件夹，自动识别每个子目录里出现最多的人物，为照片目录建立人物索引。</p>
+        <span class="badge">已实现</span>
+      </article>
+
+      <article class="card disabled">
+        <div class="card-icon">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7">
+            <rect x="3" y="4" width="18" height="14" rx="2"/><path d="M8 21h8M12 18v3"/>
+          </svg>
+        </div>
+        <h3>视频抽帧</h3>
+        <p>按间隔或场景变化批量导出视频关键帧。</p>
+        <span class="badge muted">规划中</span>
+      </article>
+
+      <article class="card disabled">
+        <div class="card-icon">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7">
+            <path d="M4 6h16M4 12h16M4 18h10"/>
+          </svg>
+        </div>
+        <h3>批量重命名</h3>
+        <p>按规则批量整理图片与视频文件命名。</p>
+        <span class="badge muted">规划中</span>
+      </article>
+
+      <article class="card disabled">
+        <div class="card-icon">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7">
+            <path d="M12 3v12m0 0l-4-4m4 4l4-4"/><path d="M4 17v2a2 2 0 002 2h12a2 2 0 002-2v-2"/>
+          </svg>
+        </div>
+        <h3>图片压缩与缩放</h3>
+        <p>统一尺寸、压缩体积、批量裁剪封面。</p>
+        <span class="badge muted">规划中</span>
+      </article>
+    </div>
+  </section>
+
+  <!-- ======================= 照片人物归类 ======================= -->
+  <section id="view-indexer" class="view">
+
+    <!-- 控制区 -->
+    <div class="panel">
+      <div class="panel-head">
+        <h2>照片人物归类</h2>
+        <div class="stats" id="stats">
+          <span><b id="s-dirs">0</b> 目录</span>
+          <span><b id="s-confirmed">0</b> 已确认</span>
+          <span><b id="s-pending">0</b> 待确认</span>
+          <span><b id="s-rejected">0</b> 已跳过</span>
+          <span><b id="s-images">0</b> 照片</span>
+          <span><b id="s-faces">0</b> 人脸</span>
+        </div>
+      </div>
+
+      <div class="row">
+        <label class="field grow">
+          <span>照片根目录（可添加多个）</span>
+          <div class="input-group">
+            <input id="root-input" type="text" placeholder="例如 E:\phone\person，按回车添加">
+            <button id="btn-root-add" class="btn ghost">添加</button>
+            <button id="btn-browse" class="btn ghost">浏览</button>
+          </div>
+        </label>
+      </div>
+
+      <div id="roots-list" class="roots-list"></div>
+
+      <div class="row">
+        <label class="check">
+          <input type="checkbox" id="opt-incremental" checked>
+          <span>增量扫描（只推理新增照片，已确认目录的结论保留）</span>
+        </label>
+        <label class="check">
+          <input type="checkbox" id="opt-force">
+          <span>强制重算（忽略缓存，已确认目录退回待确认）</span>
+        </label>
+        <div class="spacer"></div>
+        <button id="btn-scan" class="btn primary">开始建立索引</button>
+        <button id="btn-stop" class="btn danger" disabled>停止</button>
+      </div>
+
+      <div id="progress-wrap" class="progress-wrap hidden">
+        <div class="progress-bar"><div id="progress-fill" class="progress-fill"></div></div>
+        <div class="progress-meta">
+          <span id="progress-text">准备中…</span>
+          <span id="progress-time">0s</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- 待确认列表 -->
+    <div class="panel">
+      <div class="panel-head">
+        <h2>待确认 <span class="count" id="pending-count">0</span></h2>
+        <div class="filters">
+          <input id="filter-input" type="text" placeholder="筛选文件夹名…">
+          <button id="btn-confirm-all" class="btn primary small">全部确认</button>
+        </div>
+      </div>
+      <p class="hint">选择每个目录里出现次数最多的人物作为该目录的人物标识。最可能的人选已排在第一位。单击候选可改名后确认，双击则直接用文件夹名确认。</p>
+      <div id="pending-list" class="pending-list">
+        <div class="empty">暂无待确认目录</div>
+      </div>
+      <div class="load-more">
+        <button id="btn-more" class="btn ghost hidden">加载更多</button>
+      </div>
+    </div>
+
+    <!-- 已确认 -->
+    <div class="panel">
+      <div class="panel-head">
+        <h2>已建立索引</h2>
+      </div>
+      <div id="confirmed-list" class="confirmed-list">
+        <div class="empty">暂无</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ======================= 设置 ======================= -->
+  <section id="view-settings" class="view">
+
+    <div class="hero settings-hero">
+      <h2>设置</h2>
+      <p>按工具分组，点击任意标题展开对应设置。</p>
+    </div>
+
+    <!-- ---------- 工具：照片人物归类 ---------- -->
+    <details class="acc" id="acc-indexer">
+      <summary class="acc-head">
+        <span class="acc-icon">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7">
+            <circle cx="9" cy="8" r="3.2"/><path d="M3 19c0-3.3 2.7-5.4 6-5.4s6 2.1 6 5.4"/>
+            <circle cx="17.5" cy="9.5" r="2.4"/><path d="M16 19c0-2.3 1.4-3.6 3-3.6 1.2 0 2 .5 2.6 1.3"/>
+          </svg>
+        </span>
+        <span class="acc-main">
+          <span class="acc-title">照片人物归类</span>
+          <span class="acc-sub">识别参数 · 结论导出</span>
+        </span>
+        <svg class="acc-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M6 9l6 6 6-6"/>
+        </svg>
+      </summary>
+
+      <div class="acc-body">
+        <div class="acc-section">
+          <div class="acc-section-head">
+            <h3>识别模型</h3>
+          </div>
+          <p class="hint">
+            决定 512 维人脸向量由哪个网络算出。切换后需重新扫描该目录才会得到新向量。
+          </p>
+          <div id="model-warn" class="params-warn hidden"></div>
+          <div id="model-list" class="model-list">
+            <div class="empty">正在读取…</div>
+          </div>
+        </div>
+
+        <div class="acc-section">
+          <div class="acc-section-head">
+            <h3>识别参数</h3>
+            <button id="btn-params-reset" class="btn ghost small">恢复默认</button>
+          </div>
+          <p class="hint">
+            这些参数影响聚类与采样结果。修改后需重新扫描，新参数才会作用于索引。
+          </p>
+
+          <div id="params-warn" class="params-warn hidden"></div>
+          <div id="params-list" class="params-list">
+            <div class="empty">正在读取…</div>
+          </div>
+
+          <div class="row params-actions">
+            <button id="btn-vectors-refresh" class="btn ghost">重算代表向量</button>
+            <div class="spacer"></div>
+            <button id="btn-params-save" class="btn primary">保存参数</button>
+          </div>
+        </div>
+
+        <div class="acc-section">
+          <div class="acc-section-head">
+            <h3>结论导出</h3>
+          </div>
+          <p class="hint">
+            把每个已确认目录的结论写一份到照片目录自身，
+            清空 <code>data/</code> 或换机器后仍能自动恢复。
+          </p>
+          <div class="row">
+            <button id="btn-sidecar-export" class="btn ghost">导出结论到照片目录</button>
+          </div>
+          <p class="hint sidecar-note">
+            导出会在每个已确认目录下生成隐藏的 <code>.cvtool/</code> 文件夹，
+            内含人物名、512 维特征与代表脸（约 20 KB/目录）。
+          </p>
+        </div>
+      </div>
+    </details>
+
+    <!-- ---------- 通用：存储与缓存 ---------- -->
+    <details class="acc" id="acc-storage">
+      <summary class="acc-head">
+        <span class="acc-icon">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7">
+            <ellipse cx="12" cy="6" rx="8" ry="3"/>
+            <path d="M4 6v6c0 1.7 3.6 3 8 3s8-1.3 8-3V6"/>
+            <path d="M4 12v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6"/>
+          </svg>
+        </span>
+        <span class="acc-main">
+          <span class="acc-title">存储与缓存</span>
+          <span class="acc-sub">占用统计 · 分级清理</span>
+        </span>
+        <svg class="acc-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M6 9l6 6 6-6"/>
+        </svg>
+      </summary>
+
+      <div class="acc-body">
+        <div class="acc-section">
+          <div class="acc-section-head">
+            <h3>占用明细</h3>
+            <button id="btn-storage-refresh" class="btn ghost small">刷新</button>
+          </div>
+          <p class="hint">
+            索引数据库是权威数据，不会被缓存清理误删。
+            缩略图、人脸小图与模型均可安全清理，重新扫描或下次启动会自动重建。
+          </p>
+
+          <div id="storage-groups" class="storage-groups"></div>
+
+          <div id="storage-list" class="storage-list">
+            <div class="empty">正在读取…</div>
+          </div>
+
+          <div class="row storage-actions">
+            <button id="btn-clean-cache" class="btn ghost">清理图片缓存</button>
+            <button id="btn-clean-models" class="btn ghost">清理人脸模型</button>
+            <div class="spacer"></div>
+            <button id="btn-clean-all" class="btn danger">清理全部缓存</button>
+          </div>
+        </div>
+
+        <div class="acc-section danger-zone">
+          <div class="acc-section-head">
+            <h3>清除扫描数据</h3>
+          </div>
+          <p class="hint">
+            删除索引库中的目录、照片、人脸记录，以及缩略图与人脸小图，
+            回到从未扫描过的状态。识别参数、模型选择与根目录配置会保留。
+            此操作不可撤销。
+          </p>
+          <label class="check">
+            <input type="checkbox" id="opt-drop-sidecar">
+            <span>同时删除照片目录下的 <code>.cvtool/</code> 结论文件</span>
+          </label>
+          <p class="hint sidecar-note">
+            不勾选时旁路文件会保留，重新扫描会从这些文件恢复已确认的目录。
+            想彻底重来请勾选。
+          </p>
+          <div class="row">
+            <button id="btn-reset-index" class="btn danger">清除所有扫描数据</button>
+          </div>
+        </div>
+      </div>
+    </details>
+  </section>
+</main>
+
+<!-- ======================= 目录选择弹窗 ======================= -->
+<div id="modal-browse" class="modal hidden">
+  <div class="modal-box">
+    <div class="modal-head">
+      <h3>选择目录</h3>
+      <button class="btn icon" data-close>×</button>
+    </div>
+    <div class="modal-body">
+      <div class="drives" id="drives"></div>
+      <div class="path-bar" id="browse-path"></div>
+      <ul class="dir-list" id="dir-list"></ul>
+    </div>
+    <div class="modal-foot">
+      <button class="btn ghost" id="browse-up">上一级</button>
+      <div class="spacer"></div>
+      <button class="btn primary" id="browse-choose">选择此目录</button>
+    </div>
+  </div>
+</div>
+
+<!-- ======================= 目录详情弹窗 ======================= -->
+<div id="modal-detail" class="modal hidden">
+  <div class="modal-box wide">
+    <div class="modal-head">
+      <h3 id="detail-title">目录详情</h3>
+      <button class="btn icon" data-close>×</button>
+    </div>
+    <div class="modal-body" id="detail-body"></div>
+  </div>
+</div>
+
+<div id="toast" class="toast"></div>
+
+<script src="/static/conn.js?v=2"></script>
+<script src="/static/app.js?v=11"></script>
+</body>
+</html>

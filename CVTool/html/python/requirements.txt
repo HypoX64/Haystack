@@ -1,0 +1,19 @@
+# 基础依赖
+flask>=3.0
+numpy>=1.26
+pillow>=10.0
+opencv-python-headless>=4.9
+
+# 人脸检测与识别（CPU/GPU 通用）
+insightface==2.1
+onnxruntime-gpu==1.22.0
+
+# GPU 运行库（onnxruntime-gpu 1.22 对应 CUDA 12 / cuDNN 9）
+# 若仅用 CPU，可卸载以上 GPU 包，改装 onnxruntime，并删除本段
+nvidia-cublas-cu12
+nvidia-cudnn-cu12>=9,<10
+nvidia-cuda-runtime-cu12
+nvidia-cufft-cu12
+
+# 安装（内网镜像）
+# pip install -r requirements.txt -i https://mirrors.tencent.com/pypi/simple/ --trusted-host mirrors.tencent.com

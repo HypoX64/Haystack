@@ -138,3 +138,6 @@ output/
 test.py
 .vscode/
 *.json
+
+CVTool/html/python/data/
+CVTool/html/python/data_bak_*/
