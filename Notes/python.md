@@ -700,6 +700,14 @@ pip cache purge #清空pip pkg缓存
 ```
 ### 换源
 ```bash
+# pip
+--index-url https://mirrors.tencent.com/pypi/simple/
+pip config set global.index-url https://mirrors.tencent.com/pypi/simple/
+
+# conda
+-c https://mirrors.cloud.tencent.com/anaconda/pkgs/main/
+conda install  -c conda-forge "gxx_linux-64=11" "gcc_linux-64=11"
+
 conda config --add channels https://mirrors.tuna.tsinghua.edu.cn/anaconda/pkgs/free/
 conda config --add channels https://mirrors.tuna.tsinghua.edu.cn/anaconda/cloud/conda-forge 
 conda config --add channels https://mirrors.tuna.tsinghua.edu.cn/anaconda/cloud/msys2/

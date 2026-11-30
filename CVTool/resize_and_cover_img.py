@@ -25,21 +25,21 @@ def makedirs(path):
     else:
         os.makedirs(path)
         print('makedir:',path)
-
+        
 def Traversal(filedir):
-    file_list=[]
-    for root,dirs,files in os.walk(filedir): 
+    file_list = []
+    for root, dirs, files in os.walk(filedir):
         for file in files:
-            file_list.append(os.path.join(root,file)) 
-        for dir in dirs:
-            Traversal(dir)
+            file_list.append(os.path.join(root, file))
     return file_list
+
 
 def is_img(path):
     ext = os.path.splitext(path)[1]
     ext = ext.lower()
     # if ext in ['.jpg','.png','.jpeg','.bmp','.heif','.webp','.tiff','.tif']:
     if ext in ['.jpg','.png','.jpeg','.bmp','.webp','.tiff','.tif']:
+    # if ext in ['.png']:
         return True
     else:
         return False
@@ -146,7 +146,7 @@ parser.add_argument("--cover_thr", type=float,default=0.7,help="cover when outpu
 parser.add_argument("--quality",type=int,default=90, help="")
 parser.add_argument("--max_bpp",type=float,default=1.74, help="1.74 -> 6000x4000 -> 5MB")
 parser.add_argument("--max_size",type=int,default=3000,help="if image min(h,w) >max_size, resize it to 1/2")
-parser.add_argument("--thr_storage",type=int,default=0.2,help="if image storage < thr_storage(mb), skip it")
+parser.add_argument("--thr_storage",type=float,default=0.2,help="if image storage < thr_storage(mb), skip it")
 parser.add_argument("--pool",type=int,default=8, help="")
 parser.add_argument("--more",type=str,default='',help="more parser like: -s 1920x1080 -pix_fmt yuv420p")
 
@@ -215,7 +215,8 @@ print('Begin ecodec...')
 def process_one(path,deal_infos):
     # convert DSC00533.JPG -resize 6000x4000 -quality 90 output.heic
     # basename = get_filename_without_extension(path)
-    tmp_path = os.path.join(os.path.dirname(path),get_filename_without_extension(path)+'_tmpfh349s.heif')
+    # tmp_path = os.path.join(os.path.dirname(path),get_filename_without_extension(path)+'_tmpfh349s.heif')
+    tmp_path = os.path.join(path+'_tmpfh349s.heif')
     save_path = tmp_path.replace('_tmpfh349s.heif','.heif')
     args = ['convert','"{}"'.format(path)] + deal_infos['cmd']+ ['"'+tmp_path+'"']
     run(args)
@@ -283,3 +284,7 @@ if len(deal_list) > 0:
         print('after_img_num != befor_img_num, please check')
         print('befor_img_num:',befor_img_num)
         print('after_img_num:',after_img_num)
+
+subprocess.run('stty echo', shell=True, check=True)
+time.sleep(1)
+pbar.close()

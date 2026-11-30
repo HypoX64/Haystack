@@ -21,13 +21,12 @@ def makedirs(path):
         print('makedir:',path)
 
 def Traversal(filedir):
-    file_list=[]
-    for root,dirs,files in os.walk(filedir): 
+    file_list = []
+    for root, dirs, files in os.walk(filedir):
         for file in files:
-            file_list.append(os.path.join(root,file)) 
-        for dir in dirs:
-            Traversal(dir)
+            file_list.append(os.path.join(root, file))
     return file_list
+
 
 def is_img(path):
     ext = os.path.splitext(path)[1]
@@ -144,13 +143,18 @@ parser.add_argument("--bin", type=str, default='',help='where is the ffmpeg /usr
 parser.add_argument("--max_rate_l1",type=float,default=0.002,help="max_bit_rate  0.0020 -> 1080P 4147kbps")
 parser.add_argument("--max_rate_l2",type=float,default=0.005,help="max_bit_rate  0.0050 -> 1080P 10368kbps")
 parser.add_argument("--max_size",type=int,default=9999,help="if video min(h,w) >max_size, resize it to 1/2")
+parser.add_argument("--min_skip_storage",type=float,default=0.01,help="skip when storage <")
 parser.add_argument("--r",type=str,default='',help="")
 parser.add_argument("--preset",type=str,default='veryfast',help="")
 parser.add_argument("--crf",type=str,default='23',help="")
-parser.add_argument("--vcodec",type=str,default='libx265',help="libx265 | libx264 | av1")
+parser.add_argument("--vcodec",type=str,default='libx265',help="libx265 | libx264 | av1 | libt265")
 parser.add_argument("--acodec",type=str,default='aac',help="aac | copy")
 parser.add_argument("--more",type=str,default='',help="more parser like: -s 1920x1080 -pix_fmt yuv420p")
 parser.add_argument("--pool",type=int,default=1,help="")
+parser.add_argument("--sr",type=int,default=1,help="")
+parser.add_argument("--tve",type=str,default='None',help="tve-gpu/uvnetv3_20260511_fc01_sd098 | tve-cpu/cpuai_l")
+parser.add_argument("--tve_bin",type=str,default='/home/hypo/TVE',help="")
+parser.add_argument("--tve_lib",type=str,default='/home/hypo/TVE/tve-lib-zx',help="")
 
 '''
  -f mp4
@@ -161,6 +165,8 @@ parser.add_argument("--pool",type=int,default=1,help="")
 opt = parser.parse_args()
 if opt.dir == '':
     print('Please input parser. -h')
+if opt.tve != 'None':
+    opt.vcodec = 'libt265'
 opt.dir = os.path.abspath(opt.dir)
 script_dir = os.path.dirname(os.path.abspath(__file__))
 json_path = os.path.join(script_dir,'video.json')
@@ -192,15 +198,16 @@ for path in tqdm(video_paths):
             is_need_deal = False
             
             isresize = False
-            if min(height,width)>opt.max_size:
+            if min(height,width)>opt.max_size and opt.sr==1:
                 isresize = True
             storage = round(os.path.getsize(path)/(1024*1024*1024),3)
             
             if ((codec_name not in l2_codec_type) and (bit_rate>height*width*opt.max_rate_l1) or \
                 (codec_name in l2_codec_type and bit_rate>height*width*opt.max_rate_l2) or \
-                isresize) and storage>0.01:
+                isresize or opt.sr!=1) and storage>opt.min_skip_storage:
                 deal_list[path] = {'fps':round(fps,2),'duration':round(duration,1),'size':str(width)+'x'+str(height),
-                                'bit_rate':str(bit_rate)+'kbps','codec':codec_name,'need_resize':isresize,'storage':storage}
+                                'bit_rate':str(bit_rate)+'kbps','codec':codec_name,'need_resize':isresize,
+                                'sr':str(opt.sr), 'tve':str(opt.tve), 'storage':storage }
                 is_need_deal = True
             
             if not is_need_deal:
@@ -221,6 +228,7 @@ cnt = 1
 for k in deal_list:
     print('%05d'%cnt,k,deal_list[k])
     cnt+=1
+print('All video: {}, will process video: {}'.format(befor_video_num,len(deal_list)))
 
 if not opt.y:
     print('Do you want to ecodec?  Y/N')
@@ -240,9 +248,10 @@ def process_one_video(path,video_processed_infos):
         save_path = os.path.join(opt.output,path[2:])
     else:
         save_path = os.path.join(opt.output,path)
-    filepath,tempfilename = os.path.split(save_path)
-    filename,extension = os.path.splitext(tempfilename)
-    save_path = os.path.join(filepath,filename+'.mp4')  
+    filepath,filename = os.path.split(save_path)
+    if not filename.lower().endswith('.mp4'):
+        filename = filename+'.mp4'
+    save_path = os.path.join(filepath,filename)  
     makedirs(os.path.split(save_path)[0])
     
     ffmpeg = 'ffmpeg -y'
@@ -251,18 +260,33 @@ def process_one_video(path,video_processed_infos):
     
     if opt.bin != '':
         ffmpeg = 'PATH='+opt.bin+' && '+ffmpeg
-    args = [ffmpeg, '-i', '"'+path+'"',
-            '-vcodec',opt.vcodec,
-            '-crf',opt.crf,
-            '-acodec',opt.acodec,
-            ]
-    if opt.vcodec in ['libx265','libx264']:
-        args+=['-preset',opt.preset]
+    if opt.vcodec =='libt265':
+        ffmpeg = 'export LD_LIBRARY_PATH={}:{}:$LD_LIBRARY_PATH && {}'.format(opt.tve_bin,opt.tve_lib,os.path.join(opt.tve_bin,'ffmpeg'))
+    args = [ffmpeg, '-i', '"'+path+'"']
+
     args+=['-vsync','2']
     if opt.more != '':
         args+=[opt.more]
+    
     if (deal_list[path]['need_resize']):
-        args+=['-vf','scale=iw/2:ih/2']
+        scale_str = 'scale=iw/2:ih/2:flags=bicubic'
+    if (deal_list[path]['sr']!=1):
+        scale_str = 'scale=iw*{}:ih*{}:flags=bicubic'.format(deal_list[path]['sr'],deal_list[path]['sr'])
+    if opt.tve=='None':
+        args+=['-vf',scale_str] 
+    else:
+        args+=['-vf',scale_str+','+'tvefilter=mdir={}/{}:global_sp_ratio=1.0:global_af_ratio=1.0:face_sp_ratio=1.0:face_af_ratio=1.0:log=info:gpu=0:device_type=2'.format(opt.tve_bin,opt.tve)]
+    
+    if opt.vcodec in ['libx265','libx264']:
+        args+=['-vcodec',opt.vcodec]
+        args+=['-preset',opt.preset]
+        args+=['-crf',opt.crf]
+    elif opt.vcodec =='libt265':
+        args+=['-vcodec','libt265']
+        args+=['-t265-params', 'preset=3:keyint=256:crf={}:ai-protect=1:ai-protect-arnr=0:ai-protect-qp0=3:ai-protect-qp1=3:ai-protect-tu=0:ai-protect-level=1:ai-detect-num0=4:ai-detect-num1=4:ai-expand-down=0.25'.format(opt.crf)]
+    
+    args+=['-acodec',opt.acodec]
+    
     if opt.acodec != 'copy':
         args+=['-b:a','192k']
     if opt.r != '':
@@ -283,14 +307,15 @@ def process_one_video(path,video_processed_infos):
             run_flag = False
     if run_flag:    
         run(args)
-    processed_storage = round(os.path.getsize(save_path)/(1024*1024*1024),3)
+    processed_storage = round(os.path.getsize(save_path)/(1024*1024*1024),3) # gb
     time.sleep(1)
     
     # mv
     if opt.cover:
         new_path = save_path
         try:
-            if processed_storage/deal_list[path]['storage']<opt.cover_thr:
+            if (processed_storage>0.001 and processed_storage/deal_list[path]['storage']<opt.cover_thr) or\
+                opt.sr!=1 or opt.tve !='None':
                 # update json
                 md5_value = get_md5_from_file(new_path)
                 try:
@@ -335,11 +360,12 @@ with Manager() as manager:
     pool.close()
     pool.join()
     video_processed_infos = dict(video_processed_infos)
+subprocess.run('stty echo', shell=True, check=True)
 time.sleep(1)
 pbar.close()
 
 write_json(json_path,video_processed_infos)
-
+print('Done.')
 after_video_num = len(is_videos(Traversal(opt.dir)))
 if after_video_num != befor_video_num:
     print('after_video_num != befor_video_num, please check')
